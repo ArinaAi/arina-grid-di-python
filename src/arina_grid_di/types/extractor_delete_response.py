@@ -7,10 +7,10 @@ from .._models import BaseModel
 
 from .extractor import Extractor
 
-__all__ = ["ExtractorDeleteResponse"]
+__all__ = ["ExtractorDeleteResponse", "UnionMember1"]
 
 
-class ExtractorDeleteResponse(BaseModel):
+class UnionMember1(BaseModel):
     object: str
 
     id: str
@@ -18,4 +18,4 @@ class ExtractorDeleteResponse(BaseModel):
     deleted: bool
 
 
-ExtractorDeleteResponse: TypeAlias = Union[Extractor, ExtractorDeleteResponse]
+ExtractorDeleteResponse: TypeAlias = Union[Extractor, UnionMember1]

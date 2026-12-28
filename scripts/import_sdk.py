@@ -12,7 +12,8 @@ one in pyproject.toml (the generator derives both from the API title and offers 
 the placeholder default base URL the generator emits when no environment is configured
 is replaced by an error (a client must never fall back to a host we do not own); and multipart
 file arrays are sent as repeated bare field names (``files``), which is what the API reads,
-instead of the generator's default ``files[]``.
+instead of the generator's default ``files[]``; and a question to a repository waits up to ten
+minutes for its answer instead of one.
 See CONTRIBUTING.md.
 """
 
@@ -36,8 +37,9 @@ GENERATED = [
     "api.md",
     "SKILL.md",
     ".claude",
-    "scalar-sdk.manifest.json",
-    "tests/smoke-test.py",
+    ".manifest.json",
+    "tests/smoke_support.py",
+    "tests/api_resources",
     ".gitignore",
 ]
 
@@ -189,7 +191,14 @@ ENV_RENAMES = {
     "ARINA_LOG": "ARINA_GRID_LOG",
     "ARINA_CUSTOM_HEADERS": "ARINA_GRID_CUSTOM_HEADERS",
 }
-RENAME_FILES = ["src/arina_grid_di/**/*.py", "api.md", "SKILL.md", ".claude/**/*.md", "tests/smoke-test.py"]
+RENAME_FILES = [
+    "src/arina_grid_di/**/*.py",
+    "api.md",
+    "SKILL.md",
+    ".claude/**/*.md",
+    "tests/smoke_support.py",
+    "tests/api_resources/**/*.py",
+]
 PROJECT_NAME_RE = re.compile(r'^name\s*=\s*"([^"]+)"', re.MULTILINE)
 
 PLACEHOLDER_BASE_URL = re.compile(
@@ -320,6 +329,43 @@ def patch_multipart_arrays() -> str:
     return "no multipart file arrays in the generated code; no patch needed"
 
 
+ASK_OPTIONS_RE = re.compile(
+    r"(?P<indent> +)timeout=timeout,\n(?= +max_retries=max_retries\n +if is_given\(max_retries\)\n +else \(not_given)"
+)
+ASK_IMPORT = "from ..._base_client import make_request_options\n"
+
+
+def patch_ask_timeout() -> str:
+    """Let a question wait up to ten minutes: an answer from the agent can take several.
+
+    The API document has no way to say so, and the client's default is one minute. A timeout
+    given to the client or to the call still wins. The two ask methods are the ones that are
+    not sent again by default, which is how they are found here.
+    """
+    path = PACKAGE / "resources" / "repositories" / "repositories.py"
+    text = path.read_text(encoding="utf-8")
+
+    def replacement(match: re.Match) -> str:
+        indent = match["indent"]
+        return (
+            f"{indent}timeout=ASK_TIMEOUT\n"
+            f"{indent}if not is_given(timeout) and self._client.timeout == DEFAULT_TIMEOUT\n"
+            f"{indent}else timeout,\n"
+        )
+
+    text, count = ASK_OPTIONS_RE.subn(replacement, text)
+    if count != 4 or text.count(ASK_IMPORT) != 1:
+        fail(f"repositories.py: expected ask and ask_stream in both clients, patched {count}")
+    text = text.replace(ASK_IMPORT, f"{ASK_IMPORT}from ..._constants import DEFAULT_TIMEOUT\n")
+    text = text.replace(
+        "\n\nclass RepositoriesResource(",
+        "\nASK_TIMEOUT = httpx.Timeout(600, connect=5.0)\n\n\nclass RepositoriesResource(",
+        1,
+    )
+    path.write_text(text, encoding="utf-8")
+    return "ask and ask_stream wait up to 600 s (sync + async)"
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__)
@@ -340,6 +386,7 @@ def main(argv: list[str]) -> int:
     patched = patch_placeholder_base_url()
     floor = rename_python_floor()
     arrays = patch_multipart_arrays()
+    ask = patch_ask_timeout()
 
     print("\nimport complete")
     print(f"  replaced (generated): {', '.join(replaced)}")
@@ -354,6 +401,7 @@ def main(argv: list[str]) -> int:
     print(f"  base url: {patched}")
     print(f"  floor:    {floor}")
     print(f"  arrays:   {arrays}")
+    print(f"  ask:      {ask}")
     print("\nnext: pytest, then commit as feat:/fix: describing the API change.")
     return 0
 

@@ -13,6 +13,7 @@ The full API of this library can be found in [api.md](./api.md).
 - [Usage](#usage)
 - [Waiting for a run](#waiting-for-a-run)
 - [Many documents at once](#many-documents-at-once)
+- [Ask your documents](#ask-your-documents)
 - [API Reference](./api.md)
 - [Async](#async)
 - [Errors](#errors)
@@ -52,6 +53,10 @@ A key carries **scopes**, one per group of operations:
 | `parse` | `client.parse.*` |
 | `extractors:read` | `client.extractors.list` / `retrieve` and `client.extractors.versions.*` |
 | `extractors:write` | `client.extractors.create` / `update` / `delete` |
+| `documents:read` | `client.repositories.list` / `retrieve` and `client.repositories.documents.list` / `download` |
+| `documents:write` | `client.repositories.create` / `update` and `client.repositories.documents.add` |
+| `documents:delete` | `client.repositories.delete` and `client.repositories.documents.delete` |
+| `ask` | `client.repositories.ask` / `ask_stream` and `client.repositories.conversations.*` |
 
 `client.account.who_am_i()` needs no scope.
 
@@ -189,6 +194,61 @@ reports its `batch_id`.
 
 <br />
 
+## Ask your documents
+
+A repository is a named set of PDF documents you keep and ask questions over. Every answer
+comes with its sources: the passages it was written from, with their document and pages.
+
+```python
+import time
+from pathlib import Path
+
+repository = client.repositories.create(name="Supplier contracts")
+client.repositories.documents.add(
+    repository.id, files=[Path("master_agreement.pdf"), Path("amendment_2.pdf")]
+)
+
+# Documents are processed in the background; wait until none is PROCESSING.
+while client.repositories.retrieve(repository.id).document_counts.processing:
+    time.sleep(5)
+
+answer = client.repositories.ask(repository.id, question="What notice period applies to termination?")
+print(answer.answer)
+for source in answer.sources:
+    print(source.document_name, source.pages, source.passage)
+```
+
+With `agent=True` the repository's agent works the question: it searches as often as it needs,
+opens documents and quotes them, and `answer.output` holds its answer as an object. It also
+reads the earlier turns of a conversation, so follow-up questions work:
+
+```python
+follow_up = client.repositories.ask(
+    repository.id,
+    question="And for the other supplier?",
+    agent=True,
+    conversation_id=answer.conversation_id,
+)
+```
+
+`ask_stream` gives the same answer as it is written, one typed event at a time:
+
+```python
+with client.repositories.ask_stream(repository.id, question="Which contracts end in 2027?") as events:
+    for event in events:
+        if event.type == "delta":
+            print(event.text, end="")
+        elif event.type == "error":  # it broke off; the text so far is not a whole answer
+            print(event.code, event.message)
+```
+
+An answer from the agent can take minutes. Both calls wait up to ten minutes, and are not sent
+again after a failure, because each try is worked and counted; a `timeout` or `max_retries` you
+set yourself wins. A repository or document that is not ready is a `ConflictError` (409) whose
+`body["detail"]["code"]` says why.
+
+<br />
+
 ## Async
 
 Every client has an `Async` counterpart (`AsyncArinaDocumentIntelligenceAPI`) exposing the same resource tree with `await`.
@@ -261,7 +321,7 @@ client = ArinaDocumentIntelligenceAPI(
 | --- | --- | --- | --- |
 | `api_key` | `str \| None` | `os.environ.get("ARINA_GRID_API_KEY")` | Credential for the ApiKey scheme, sent as `X-API-Key`. |
 | `base_url` | `str \| httpx.URL \| None` | `os.environ.get("ARINA_GRID_BASE_URL")` | Where the service is. Required: there is no default host. |
-| `timeout` | `float \| Timeout \| None` | `60.0` | Maximum time in seconds to wait for a response before aborting a request. |
+| `timeout` | `float \| Timeout \| None` | `60.0` | Maximum time in seconds to wait for a response before aborting a request; questions to a repository wait `600.0`. |
 | `max_retries` | `int` | `2` | Number of retries for temporary failures. |
 | `default_headers` | `Mapping[str, str] \| None` | - | Headers sent with every request. |
 | `default_query` | `Mapping[str, object] \| None` | - | Query parameters sent with every request. |

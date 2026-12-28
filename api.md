@@ -27,6 +27,23 @@ Complete reference of every operation, grouped by resource. See [the README](./R
   - [`Extractors Versions`](#extractors-versions)
     - [List extractor versions](#list-extractor-versions)
     - [Get an extractor version](#get-an-extractor-version)
+- [`Repositories`](#repositories)
+  - [Create a repository](#create-a-repository)
+  - [List repositories](#list-repositories)
+  - [Get a repository](#get-a-repository)
+  - [Update a repository](#update-a-repository)
+  - [Delete a repository](#delete-a-repository)
+  - [Ask a question](#ask-a-question)
+  - [Ask a question, as events](#ask-a-question-as-events)
+  - [`Repositories Documents`](#repositories-documents)
+    - [Add documents](#add-documents)
+    - [List documents](#list-documents)
+    - [Delete a document](#delete-a-document)
+    - [Download a document](#download-a-document)
+  - [`Repositories Conversations`](#repositories-conversations)
+    - [List conversations](#list-conversations)
+    - [Get a conversation](#get-a-conversation)
+    - [Delete a conversation](#delete-a-conversation)
 
 ## Setup
 
@@ -330,5 +347,266 @@ One config snapshot by number.
 version = client.extractors.versions.retrieve(
     extractor_id="extractorId",
     version=1,
+)
+```
+
+## `Repositories`
+
+A repository is a named set of documents you keep, add to and ask questions over. Every answer comes with its sources: the passages it was written from, with their document and pages.
+
+Add PDF files, of many pages if need be. Poll the documents until none is `PROCESSING`, then ask. By default the question is searched for and answered from the passages found. With `agent: true` the repository's agent answers it: it searches as often as it needs, opens documents and quotes them. Each answer is kept in a conversation.
+
+**Ask your documents**, in the introduction, shows the whole flow.
+
+### Create a repository
+
+Create an empty repository. Two can have the same name; the `id` tells them apart. An organisation holds up to 100.
+
+Needs the `documents:write` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryCreateParams`](./src/arina_grid_di/types/repository_create_params.py) |
+| Response | [`Repository`](./src/arina_grid_di/types/repository.py) |
+
+```python
+repository = client.repositories.create(
+    name="Supplier contracts",
+    description="Signed agreements and their amendments",
+)
+```
+
+### List repositories
+
+Every repository of your organisation, newest first, each with its document counts. The list comes whole, without pages.
+
+Needs the `documents:read` scope.
+
+| Direction | Type |
+| --- | --- |
+| Response | [`RepositoryList`](./src/arina_grid_di/types/repository_list.py) |
+
+```python
+repositories = client.repositories.list()
+```
+
+### Get a repository
+
+One repository. `documentCounts` says how many of its documents are still being processed, so one call can tell you when all of them are ready.
+
+Needs the `documents:read` scope.
+
+| Direction | Type |
+| --- | --- |
+| Response | [`Repository`](./src/arina_grid_di/types/repository.py) |
+
+```python
+repository = client.repositories.retrieve(
+    repository_id="repositoryId",
+)
+```
+
+### Update a repository
+
+Change its name, its description or both. A field you leave out stays as it is; `description: null` removes the description.
+
+Needs the `documents:write` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryUpdateParams`](./src/arina_grid_di/types/repository_update_params.py) |
+| Response | [`Repository`](./src/arina_grid_di/types/repository.py) |
+
+```python
+repository = client.repositories.update(
+    repository_id="repositoryId",
+    name="Supplier contracts 2026",
+)
+```
+
+### Delete a repository
+
+Delete a repository with its documents and its conversations, for good. After a `502` or `503`, send the request again: it deletes what is left.
+
+Needs the `documents:delete` scope.
+
+```python
+client.repositories.delete(
+    repository_id="repositoryId",
+)
+```
+
+### Ask a question
+
+Answer a question from the repository's `PROCESSED` documents, or from the ones in `documentIds`, up to 20. The answer is one JSON object.
+
+A JSON answer sends nothing until it is whole. Most take seconds; one from the agent can take minutes, so give your client a timeout of 600 seconds. When the documents do not answer the question, the answer says so.
+
+**Ask your documents**, in the introduction, explains the agent, the events and follow-up questions.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryAskParams`](./src/arina_grid_di/types/repository_ask_params.py) |
+| Response | [`Answer`](./src/arina_grid_di/types/answer.py) |
+
+```python
+repository = client.repositories.ask(
+    repository_id="repositoryId",
+    question="What notice period applies to termination?",
+)
+```
+
+### Ask a question, as events
+
+The same question and answer, sent as it is written: `step` events while the agent works, then `sources`, the text in `delta` pieces, and `done`. An `error` event means the answer broke off.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryAskStreamParams`](./src/arina_grid_di/types/repository_ask_stream_params.py) |
+| Response | [`RepositoryAskStreamResponse`](./src/arina_grid_di/types/repository_ask_stream_response.py) |
+
+```python
+stream = client.repositories.ask_stream(
+    repository_id="repositoryId",
+    question="What notice period applies to termination?",
+)
+
+for answer_event in stream:
+    print(answer_event)
+```
+
+### `Repositories Documents`
+
+A repository is a named set of documents you keep, add to and ask questions over. Every answer comes with its sources: the passages it was written from, with their document and pages.
+
+Add PDF files, of many pages if need be. Poll the documents until none is `PROCESSING`, then ask. By default the question is searched for and answered from the passages found. With `agent: true` the repository's agent answers it: it searches as often as it needs, opens documents and quotes them. Each answer is kept in a conversation.
+
+**Ask your documents**, in the introduction, shows the whole flow.
+
+#### Add documents
+
+Add files to a repository; they are processed in the background. The request is checked whole: one file of the wrong type or size, or with a name the repository already holds, refuses all of it and is named. The response lists the documents you added, not the ones already there. Poll `GET /repositories/{id}/documents` until none is `PROCESSING`.
+
+A repository holds up to 500 documents, each under its own name.
+
+Needs the `documents:write` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`DocumentAddParams`](./src/arina_grid_di/types/repositories/document_add_params.py) |
+| Response | [`RepositoryDocumentList`](./src/arina_grid_di/types/repositories/repository_document_list.py) |
+
+```python
+repository_documents = client.repositories.documents.add(
+    repository_id="repositoryId",
+    files=[b"file"],
+)
+```
+
+#### List documents
+
+Every document of the repository with its state, in the order they were added. Poll it after adding some: a `PROCESSED` document can be asked about, a `FAILED` one says why in `failureMessage`. The list comes whole, without pages.
+
+Needs the `documents:read` scope.
+
+| Direction | Type |
+| --- | --- |
+| Response | [`RepositoryDocumentList`](./src/arina_grid_di/types/repositories/repository_document_list.py) |
+
+```python
+repository_documents = client.repositories.documents.list(
+    repository_id="repositoryId",
+)
+```
+
+#### Delete a document
+
+Delete a document, its original and everything read from it, for good. Answers already kept in a conversation stay; their sources from it are marked `documentRemoved`. After a `502`, send the request again.
+
+Needs the `documents:delete` scope.
+
+```python
+client.repositories.documents.delete(
+    repository_id="repositoryId",
+    document_id="documentId",
+)
+```
+
+#### Download a document
+
+The original file, byte for byte as you added it. Use it to show a source: open the PDF at the page the source names.
+
+Needs the `documents:read` scope.
+
+```python
+document = client.repositories.documents.download(
+    repository_id="repositoryId",
+    document_id="documentId",
+)
+```
+
+### `Repositories Conversations`
+
+A repository is a named set of documents you keep, add to and ask questions over. Every answer comes with its sources: the passages it was written from, with their document and pages.
+
+Add PDF files, of many pages if need be. Poll the documents until none is `PROCESSING`, then ask. By default the question is searched for and answered from the passages found. With `agent: true` the repository's agent answers it: it searches as often as it needs, opens documents and quotes them. Each answer is kept in a conversation.
+
+**Ask your documents**, in the introduction, shows the whole flow.
+
+#### List conversations
+
+Your conversations in a repository, the most recently used first. They belong to the API key that asked: another key does not see them.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`ConversationListParams`](./src/arina_grid_di/types/repositories/conversation_list_params.py) |
+| Response | [`ConversationList`](./src/arina_grid_di/types/repositories/conversation_list.py) |
+
+```python
+conversations = client.repositories.conversations.list(
+    repository_id="repositoryId",
+    limit=20,
+)
+```
+
+#### Get a conversation
+
+The questions and answers of a conversation, each answer with its sources. The first page holds the latest ones, and `nextBefore` leads to the page before it; within a page the oldest comes first. An answer from the agent is kept as its text, without `output`.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`ConversationRetrieveParams`](./src/arina_grid_di/types/repositories/conversation_retrieve_params.py) |
+| Response | [`ConversationTurns`](./src/arina_grid_di/types/repositories/conversation_turns.py) |
+
+```python
+conversation = client.repositories.conversations.retrieve(
+    repository_id="repositoryId",
+    conversation_id="conversationId",
+    limit=50,
+)
+```
+
+#### Delete a conversation
+
+Delete a conversation with its questions and answers, for good. The documents stay.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`ConversationDeleteParams`](./src/arina_grid_di/types/repositories/conversation_delete_params.py) |
+
+```python
+client.repositories.conversations.delete(
+    repository_id="repositoryId",
+    conversation_id="conversationId",
 )
 ```

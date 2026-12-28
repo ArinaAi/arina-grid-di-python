@@ -32,6 +32,14 @@ from .extractors import (
     ExtractorsResourceWithStreamingResponse,
     AsyncExtractorsResourceWithStreamingResponse,
 )
+from .repositories import (
+    RepositoriesResource,
+    AsyncRepositoriesResource,
+    RepositoriesResourceWithRawResponse,
+    AsyncRepositoriesResourceWithRawResponse,
+    RepositoriesResourceWithStreamingResponse,
+    AsyncRepositoriesResourceWithStreamingResponse,
+)
 
 __all__ = [
     "ExtractionResource",
@@ -58,4 +66,10 @@ __all__ = [
     "AsyncExtractorsResourceWithRawResponse",
     "ExtractorsResourceWithStreamingResponse",
     "AsyncExtractorsResourceWithStreamingResponse",
+    "RepositoriesResource",
+    "AsyncRepositoriesResource",
+    "RepositoriesResourceWithRawResponse",
+    "AsyncRepositoriesResourceWithRawResponse",
+    "RepositoriesResourceWithStreamingResponse",
+    "AsyncRepositoriesResourceWithStreamingResponse",
 ]

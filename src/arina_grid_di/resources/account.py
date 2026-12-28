@@ -39,6 +39,7 @@ class AccountResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Identity:
         """
         Resolve the presented API key to its organisation and scopes. Derived entirely from the key; the caller declares nothing.
@@ -49,6 +50,7 @@ class AccountResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Identity: The key is live.
@@ -62,7 +64,11 @@ class AccountResource(SyncAPIResource):
         return self._get(
             "/me",
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Identity,
         )
@@ -87,6 +93,7 @@ class AsyncAccountResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Identity:
         """
         Resolve the presented API key to its organisation and scopes. Derived entirely from the key; the caller declares nothing.
@@ -97,6 +104,7 @@ class AsyncAccountResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Identity: The key is live.
@@ -110,7 +118,11 @@ class AsyncAccountResource(AsyncAPIResource):
         return await self._get(
             "/me",
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Identity,
         )

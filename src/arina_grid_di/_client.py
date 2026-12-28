@@ -19,6 +19,7 @@ from ._types import (
     Transport,
     ProxiesTypes,
     RequestOptions,
+    AuthTokenProvider,
     not_given,
 )
 from ._utils import is_given, is_mapping_t, get_async_library
@@ -26,7 +27,6 @@ from ._compat import cached_property
 from ._exceptions import APIStatusError, ArinaDocumentIntelligenceAPIError
 from ._models import SecurityOptions
 from ._base_client import (
-    DEFAULT_MAX_RETRIES,
     AuthLocations,
     SchemeCredentials,
     SyncAPIClient,
@@ -36,11 +36,12 @@ from ._streaming import Stream as Stream, AsyncStream as AsyncStream
 from ._version import __version__
 
 if TYPE_CHECKING:
-    from .resources import extraction, parse, account, extractors
+    from .resources import extraction, parse, account, extractors, repositories
     from .resources.extraction import ExtractionResource, AsyncExtractionResource
     from .resources.parse import ParseResource, AsyncParseResource
     from .resources.account import AccountResource, AsyncAccountResource
     from .resources.extractors import ExtractorsResource, AsyncExtractorsResource
+    from .resources.repositories import RepositoriesResource, AsyncRepositoriesResource
 
 # Serializes lazy resource imports so concurrent cold access from multiple
 # threads cannot deadlock on CPython import locks (see CPython 3.14).
@@ -60,20 +61,24 @@ __all__ = [
 
 class ArinaDocumentIntelligenceAPI(SyncAPIClient):
     # client options
-    api_key: str
+    _api_key_credential: str | AuthTokenProvider
 
     def __init__(
         self,
         *,
-        api_key: str | None = None,
+        api_key: str | AuthTokenProvider | None = None,
         base_url: str | httpx.URL | None = None,
         timeout: float | Timeout | None | NotGiven = not_given,
-        max_retries: int = DEFAULT_MAX_RETRIES,
-        default_headers: Mapping[str, str] | None = None,
+        max_retries: int | NotGiven = not_given,
+        default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         # Configure a custom httpx client.
         # We provide a `DefaultHttpxClient` class that you can pass to retain the default values we use for `limits` & `timeout`.
         # The SDK follows redirects itself, whatever the client's `follow_redirects` says.
+        # `send` is called with `stream=True` and returns a response whose body is not read yet: a `send` override
+        # that reads `.text` or `.json()` fails every request with an `APIConnectionError` caused by
+        # `httpx.ResponseNotRead`. To log or inspect traffic, pass
+        # `event_hooks={"response": [...]}` and read only the status and headers there.
         # See the [httpx documentation](https://www.python-httpx.org/api/#client) for more details.
         http_client: httpx.Client | None = None,
         # Enable or disable schema validation for data returned by the API.
@@ -97,7 +102,7 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
             raise ArinaDocumentIntelligenceAPIError(
                 "The api_key client option must be set either by passing api_key to the client or by setting the ARINA_GRID_API_KEY environment variable"
             )
-        self.api_key = api_key
+        self._api_key_credential = api_key
         if base_url is None:
             base_url = os.environ.get("ARINA_GRID_BASE_URL")
         if base_url is None:
@@ -111,7 +116,9 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
                 colon = line.find(":")
                 if colon >= 0:
                     parsed[line[:colon].strip()] = line[colon + 1 :].strip()
-            default_headers = {**parsed, **(default_headers if is_mapping_t(default_headers) else {})}
+            given = default_headers if is_mapping_t(default_headers) else {}
+            given_names = {name.lower() for name in given}
+            default_headers = {**{k: v for k, v in parsed.items() if k.lower() not in given_names}, **given}
         super().__init__(
             version=__version__,
             base_url=base_url,
@@ -150,6 +157,12 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
         return ExtractorsResource(self)
 
     @cached_property
+    def repositories(self) -> "RepositoriesResource":
+        with _RESOURCE_IMPORT_LOCK:
+            from .resources.repositories import RepositoriesResource
+        return RepositoriesResource(self)
+
+    @cached_property
     def with_raw_response(self) -> ArinaDocumentIntelligenceAPIWithRawResponse:
         return ArinaDocumentIntelligenceAPIWithRawResponse(self)
 
@@ -161,6 +174,22 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
     @override
     def qs(self) -> Querystring:
         return Querystring(array_format="comma")
+
+    @property
+    def api_key(self) -> str:
+        """The `api_key` credential: the string given, or what its token provider returns now."""
+        value = self._resolve_credential("api_key", self._api_key_credential)
+        if value is None:
+            raise TypeError("The `api_key` token provider returned None")
+        return value
+
+    @api_key.setter
+    def api_key(self, value: str | AuthTokenProvider) -> None:
+        self._api_key_credential = value
+
+    @api_key.deleter
+    def api_key(self) -> None:
+        del self._api_key_credential
 
     @property
     @override
@@ -191,11 +220,11 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
     @property
     @override
     def _auth_locations(self) -> AuthLocations:
-        return AuthLocations(headers=frozenset({"x-api-key"}))
+        return AuthLocations(headers=frozenset({"x-api-key"}), scheme_headers={"ApiKey": frozenset({"x-api-key"})})
 
     @property
     def _api_key_header_auth(self) -> dict[str, str]:
-        value = self.api_key
+        value = self._resolve_credential("api_key", self._api_key_credential)
         if value is None:
             return {}
         return {"X-API-Key": value}
@@ -217,9 +246,7 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
         params: Mapping[str, object],
         cookies: Mapping[str, str],
     ) -> None:
-        if headers.get("X-API-Key"):
-            return
-        if isinstance(custom_headers.get("X-API-Key"), Omit):
+        if self._header_given("X-API-Key", headers, custom_headers):
             return
         raise TypeError(
             '"Could not resolve authentication method. Expected the api_key to be set. Or for the `X-API-Key` headers to be explicitly omitted"'
@@ -228,13 +255,13 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
     def copy(
         self,
         *,
-        api_key: str | None = None,
+        api_key: str | AuthTokenProvider | None = None,
         base_url: str | httpx.URL | None = None,
         timeout: float | Timeout | None | NotGiven = not_given,
         http_client: httpx.Client | None = None,
         max_retries: int | NotGiven = not_given,
-        default_headers: Mapping[str, str] | None = None,
-        set_default_headers: Mapping[str, str] | None = None,
+        default_headers: Mapping[str, str | Omit] | None = None,
+        set_default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         set_default_query: Mapping[str, object] | None = None,
         _extra_kwargs: Mapping[str, Any] = {},
@@ -246,7 +273,8 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
             raise ValueError("The `default_query` and `set_default_query` arguments are mutually exclusive")
         headers = self._custom_headers
         if default_headers is not None:
-            headers = {**headers, **default_headers}
+            replaced = {name.lower() for name in default_headers}
+            headers = {**{k: v for k, v in headers.items() if k.lower() not in replaced}, **default_headers}
         elif set_default_headers is not None:
             headers = set_default_headers
         params = self._custom_query
@@ -256,11 +284,13 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
             params = set_default_query
         http_client = http_client or self._client
         return self.__class__(
-            api_key=api_key or self.api_key,
+            api_key=api_key or self._api_key_credential,
             base_url=base_url or self.base_url,
             timeout=self.timeout if isinstance(timeout, NotGiven) else timeout,
             http_client=http_client,
-            max_retries=max_retries if is_given(max_retries) else self.max_retries,
+            max_retries=max_retries
+            if is_given(max_retries)
+            else (self.max_retries if self._max_retries_given else not_given),
             default_headers=headers,
             default_query=params,
             _strict_response_validation=self._strict_response_validation,
@@ -292,20 +322,24 @@ class ArinaDocumentIntelligenceAPI(SyncAPIClient):
 
 class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
     # client options
-    api_key: str
+    _api_key_credential: str | AuthTokenProvider
 
     def __init__(
         self,
         *,
-        api_key: str | None = None,
+        api_key: str | AuthTokenProvider | None = None,
         base_url: str | httpx.URL | None = None,
         timeout: float | Timeout | None | NotGiven = not_given,
-        max_retries: int = DEFAULT_MAX_RETRIES,
-        default_headers: Mapping[str, str] | None = None,
+        max_retries: int | NotGiven = not_given,
+        default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         # Configure a custom httpx client.
         # We provide a `DefaultAsyncHttpxClient` class that you can pass to retain the default values we use for `limits` & `timeout`.
         # The SDK follows redirects itself, whatever the client's `follow_redirects` says.
+        # `send` is called with `stream=True` and returns a response whose body is not read yet: a `send` override
+        # that reads `.text` or `.json()` fails every request with an `APIConnectionError` caused by
+        # `httpx.ResponseNotRead`. To log or inspect traffic, pass
+        # `event_hooks={"response": [...]}` and read only the status and headers there.
         # See the [httpx documentation](https://www.python-httpx.org/api/#asyncclient) for more details.
         http_client: httpx.AsyncClient | None = None,
         # Enable or disable schema validation for data returned by the API.
@@ -329,7 +363,7 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
             raise ArinaDocumentIntelligenceAPIError(
                 "The api_key client option must be set either by passing api_key to the client or by setting the ARINA_GRID_API_KEY environment variable"
             )
-        self.api_key = api_key
+        self._api_key_credential = api_key
         if base_url is None:
             base_url = os.environ.get("ARINA_GRID_BASE_URL")
         if base_url is None:
@@ -343,7 +377,9 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
                 colon = line.find(":")
                 if colon >= 0:
                     parsed[line[:colon].strip()] = line[colon + 1 :].strip()
-            default_headers = {**parsed, **(default_headers if is_mapping_t(default_headers) else {})}
+            given = default_headers if is_mapping_t(default_headers) else {}
+            given_names = {name.lower() for name in given}
+            default_headers = {**{k: v for k, v in parsed.items() if k.lower() not in given_names}, **given}
         super().__init__(
             version=__version__,
             base_url=base_url,
@@ -382,6 +418,12 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
         return AsyncExtractorsResource(self)
 
     @cached_property
+    def repositories(self) -> "AsyncRepositoriesResource":
+        with _RESOURCE_IMPORT_LOCK:
+            from .resources.repositories import AsyncRepositoriesResource
+        return AsyncRepositoriesResource(self)
+
+    @cached_property
     def with_raw_response(self) -> AsyncArinaDocumentIntelligenceAPIWithRawResponse:
         return AsyncArinaDocumentIntelligenceAPIWithRawResponse(self)
 
@@ -393,6 +435,22 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
     @override
     def qs(self) -> Querystring:
         return Querystring(array_format="comma")
+
+    @property
+    def api_key(self) -> str:
+        """The `api_key` credential: the string given, or what its token provider returns now."""
+        value = self._resolve_credential("api_key", self._api_key_credential)
+        if value is None:
+            raise TypeError("The `api_key` token provider returned None")
+        return value
+
+    @api_key.setter
+    def api_key(self, value: str | AuthTokenProvider) -> None:
+        self._api_key_credential = value
+
+    @api_key.deleter
+    def api_key(self) -> None:
+        del self._api_key_credential
 
     @property
     @override
@@ -423,11 +481,11 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
     @property
     @override
     def _auth_locations(self) -> AuthLocations:
-        return AuthLocations(headers=frozenset({"x-api-key"}))
+        return AuthLocations(headers=frozenset({"x-api-key"}), scheme_headers={"ApiKey": frozenset({"x-api-key"})})
 
     @property
     def _api_key_header_auth(self) -> dict[str, str]:
-        value = self.api_key
+        value = self._resolve_credential("api_key", self._api_key_credential)
         if value is None:
             return {}
         return {"X-API-Key": value}
@@ -449,9 +507,7 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
         params: Mapping[str, object],
         cookies: Mapping[str, str],
     ) -> None:
-        if headers.get("X-API-Key"):
-            return
-        if isinstance(custom_headers.get("X-API-Key"), Omit):
+        if self._header_given("X-API-Key", headers, custom_headers):
             return
         raise TypeError(
             '"Could not resolve authentication method. Expected the api_key to be set. Or for the `X-API-Key` headers to be explicitly omitted"'
@@ -460,13 +516,13 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
     def copy(
         self,
         *,
-        api_key: str | None = None,
+        api_key: str | AuthTokenProvider | None = None,
         base_url: str | httpx.URL | None = None,
         timeout: float | Timeout | None | NotGiven = not_given,
         http_client: httpx.AsyncClient | None = None,
         max_retries: int | NotGiven = not_given,
-        default_headers: Mapping[str, str] | None = None,
-        set_default_headers: Mapping[str, str] | None = None,
+        default_headers: Mapping[str, str | Omit] | None = None,
+        set_default_headers: Mapping[str, str | Omit] | None = None,
         default_query: Mapping[str, object] | None = None,
         set_default_query: Mapping[str, object] | None = None,
         _extra_kwargs: Mapping[str, Any] = {},
@@ -478,7 +534,8 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
             raise ValueError("The `default_query` and `set_default_query` arguments are mutually exclusive")
         headers = self._custom_headers
         if default_headers is not None:
-            headers = {**headers, **default_headers}
+            replaced = {name.lower() for name in default_headers}
+            headers = {**{k: v for k, v in headers.items() if k.lower() not in replaced}, **default_headers}
         elif set_default_headers is not None:
             headers = set_default_headers
         params = self._custom_query
@@ -488,11 +545,13 @@ class AsyncArinaDocumentIntelligenceAPI(AsyncAPIClient):
             params = set_default_query
         http_client = http_client or self._client
         return self.__class__(
-            api_key=api_key or self.api_key,
+            api_key=api_key or self._api_key_credential,
             base_url=base_url or self.base_url,
             timeout=self.timeout if isinstance(timeout, NotGiven) else timeout,
             http_client=http_client,
-            max_retries=max_retries if is_given(max_retries) else self.max_retries,
+            max_retries=max_retries
+            if is_given(max_retries)
+            else (self.max_retries if self._max_retries_given else not_given),
             default_headers=headers,
             default_query=params,
             _strict_response_validation=self._strict_response_validation,
@@ -552,6 +611,12 @@ class ArinaDocumentIntelligenceAPIWithRawResponse:
             from .resources.extractors import ExtractorsResourceWithRawResponse
         return ExtractorsResourceWithRawResponse(self._client.extractors)
 
+    @cached_property
+    def repositories(self) -> repositories.RepositoriesResourceWithRawResponse:
+        with _RESOURCE_IMPORT_LOCK:
+            from .resources.repositories import RepositoriesResourceWithRawResponse
+        return RepositoriesResourceWithRawResponse(self._client.repositories)
+
 
 class AsyncArinaDocumentIntelligenceAPIWithRawResponse:
     _client: AsyncArinaDocumentIntelligenceAPI
@@ -582,6 +647,12 @@ class AsyncArinaDocumentIntelligenceAPIWithRawResponse:
         with _RESOURCE_IMPORT_LOCK:
             from .resources.extractors import AsyncExtractorsResourceWithRawResponse
         return AsyncExtractorsResourceWithRawResponse(self._client.extractors)
+
+    @cached_property
+    def repositories(self) -> repositories.AsyncRepositoriesResourceWithRawResponse:
+        with _RESOURCE_IMPORT_LOCK:
+            from .resources.repositories import AsyncRepositoriesResourceWithRawResponse
+        return AsyncRepositoriesResourceWithRawResponse(self._client.repositories)
 
 
 class ArinaDocumentIntelligenceAPIWithStreamedResponse:
@@ -614,6 +685,12 @@ class ArinaDocumentIntelligenceAPIWithStreamedResponse:
             from .resources.extractors import ExtractorsResourceWithStreamingResponse
         return ExtractorsResourceWithStreamingResponse(self._client.extractors)
 
+    @cached_property
+    def repositories(self) -> repositories.RepositoriesResourceWithStreamingResponse:
+        with _RESOURCE_IMPORT_LOCK:
+            from .resources.repositories import RepositoriesResourceWithStreamingResponse
+        return RepositoriesResourceWithStreamingResponse(self._client.repositories)
+
 
 class AsyncArinaDocumentIntelligenceAPIWithStreamedResponse:
     _client: AsyncArinaDocumentIntelligenceAPI
@@ -644,6 +721,12 @@ class AsyncArinaDocumentIntelligenceAPIWithStreamedResponse:
         with _RESOURCE_IMPORT_LOCK:
             from .resources.extractors import AsyncExtractorsResourceWithStreamingResponse
         return AsyncExtractorsResourceWithStreamingResponse(self._client.extractors)
+
+    @cached_property
+    def repositories(self) -> repositories.AsyncRepositoriesResourceWithStreamingResponse:
+        with _RESOURCE_IMPORT_LOCK:
+            from .resources.repositories import AsyncRepositoriesResourceWithStreamingResponse
+        return AsyncRepositoriesResourceWithStreamingResponse(self._client.repositories)
 
 
 # Alias names for the documented `Client` / `AsyncClient` symbols.
