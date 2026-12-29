@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/ArinaAi/arina-grid-di-python/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* add repositories, to keep documents and ask questions over them ([#15](https://github.com/ArinaAi/arina-grid-di-python/issues/15)) ([a6867bf](https://github.com/ArinaAi/arina-grid-di-python/commit/a6867bf7263d1b16e839d940cde5b6b81acfae80))
+
 ## [0.3.0](https://github.com/ArinaAi/arina-grid-di-python/compare/v0.2.0...v0.3.0) (2026-11-16)
 
 
