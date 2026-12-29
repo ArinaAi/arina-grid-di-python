@@ -41,6 +41,7 @@ class VersionsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorVersionList:
         """
         Every immutable config snapshot, newest first.
@@ -52,6 +53,7 @@ class VersionsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorVersionList: The versions, newest first.
@@ -69,7 +71,11 @@ class VersionsResource(SyncAPIResource):
         return self._get(
             path_template("/extractors/{extractor_id}/versions", **{"extractor_id": extractor_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=ExtractorVersionList,
         )
@@ -86,6 +92,7 @@ class VersionsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorVersion:
         """
         One config snapshot by number.
@@ -98,6 +105,7 @@ class VersionsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorVersion: The version.
@@ -120,7 +128,11 @@ class VersionsResource(SyncAPIResource):
                 "/extractors/{extractor_id}/versions/{version}", **{"extractor_id": extractor_id, "version": version}
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=ExtractorVersion,
         )
@@ -146,6 +158,7 @@ class AsyncVersionsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorVersionList:
         """
         Every immutable config snapshot, newest first.
@@ -157,6 +170,7 @@ class AsyncVersionsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorVersionList: The versions, newest first.
@@ -174,7 +188,11 @@ class AsyncVersionsResource(AsyncAPIResource):
         return await self._get(
             path_template("/extractors/{extractor_id}/versions", **{"extractor_id": extractor_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=ExtractorVersionList,
         )
@@ -191,6 +209,7 @@ class AsyncVersionsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorVersion:
         """
         One config snapshot by number.
@@ -203,6 +222,7 @@ class AsyncVersionsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorVersion: The version.
@@ -225,7 +245,11 @@ class AsyncVersionsResource(AsyncAPIResource):
                 "/extractors/{extractor_id}/versions/{version}", **{"extractor_id": extractor_id, "version": version}
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=ExtractorVersion,
         )

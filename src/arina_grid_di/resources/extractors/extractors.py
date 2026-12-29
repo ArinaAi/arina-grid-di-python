@@ -62,6 +62,7 @@ class ExtractorsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Extractor:
         """
         Save a named, versioned extraction configuration. The schema is validated here, so a mistake is a 422 at save time.
@@ -76,6 +77,7 @@ class ExtractorsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Extractor: Created at version 1.
@@ -106,7 +108,11 @@ class ExtractorsResource(SyncAPIResource):
                 extractor_create_params.ExtractorCreateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Extractor,
         )
@@ -122,6 +128,7 @@ class ExtractorsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorList:
         """
         A tenant's extractors, `ACTIVE` by default. `status=ARCHIVED|all` to widen.
@@ -133,6 +140,7 @@ class ExtractorsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorList: The list.
@@ -150,6 +158,7 @@ class ExtractorsResource(SyncAPIResource):
                 extra_query=extra_query,
                 extra_body=extra_body,
                 timeout=timeout,
+                max_retries=max_retries,
                 query=maybe_transform({"status": status}, extractor_list_params.ExtractorListParams),
             ),
             cast_to=ExtractorList,
@@ -166,6 +175,7 @@ class ExtractorsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Extractor:
         """
         The current version of one extractor.
@@ -177,6 +187,7 @@ class ExtractorsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Extractor: The extractor.
@@ -194,7 +205,11 @@ class ExtractorsResource(SyncAPIResource):
         return self._get(
             path_template("/extractors/{extractor_id}", **{"extractor_id": extractor_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Extractor,
         )
@@ -215,6 +230,7 @@ class ExtractorsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Extractor:
         """
         Rename, describe or reconfigure. Only a `config` change bumps the version. Send `version` to get a 409 on a stale edit.
@@ -231,6 +247,7 @@ class ExtractorsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Extractor: The updated extractor. A config change bumps `version`; a rename does not.
@@ -263,7 +280,11 @@ class ExtractorsResource(SyncAPIResource):
                 extractor_update_params.ExtractorUpdateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Extractor,
         )
@@ -280,6 +301,7 @@ class ExtractorsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorDeleteResponse:
         """
         Archive by default (record and versions kept, new runs refused). `permanent=true` removes the record and every version; runs already made keep their frozen config.
@@ -292,6 +314,7 @@ class ExtractorsResource(SyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorDeleteResponse: Archived extractor (default), or `{object, id, deleted: true}` when `permanent=true`.
@@ -314,6 +337,7 @@ class ExtractorsResource(SyncAPIResource):
                 extra_query=extra_query,
                 extra_body=extra_body,
                 timeout=timeout,
+                max_retries=max_retries,
                 query=maybe_transform({"permanent": permanent}, extractor_delete_params.ExtractorDeleteParams),
             ),
             cast_to=ExtractorDeleteResponse,
@@ -347,6 +371,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Extractor:
         """
         Save a named, versioned extraction configuration. The schema is validated here, so a mistake is a 422 at save time.
@@ -361,6 +386,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Extractor: Created at version 1.
@@ -391,7 +417,11 @@ class AsyncExtractorsResource(AsyncAPIResource):
                 extractor_create_params.ExtractorCreateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Extractor,
         )
@@ -407,6 +437,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorList:
         """
         A tenant's extractors, `ACTIVE` by default. `status=ARCHIVED|all` to widen.
@@ -418,6 +449,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorList: The list.
@@ -435,6 +467,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
                 extra_query=extra_query,
                 extra_body=extra_body,
                 timeout=timeout,
+                max_retries=max_retries,
                 query=await async_maybe_transform({"status": status}, extractor_list_params.ExtractorListParams),
             ),
             cast_to=ExtractorList,
@@ -451,6 +484,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Extractor:
         """
         The current version of one extractor.
@@ -462,6 +496,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Extractor: The extractor.
@@ -479,7 +514,11 @@ class AsyncExtractorsResource(AsyncAPIResource):
         return await self._get(
             path_template("/extractors/{extractor_id}", **{"extractor_id": extractor_id}),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Extractor,
         )
@@ -500,6 +539,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> Extractor:
         """
         Rename, describe or reconfigure. Only a `config` change bumps the version. Send `version` to get a 409 on a stale edit.
@@ -516,6 +556,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             Extractor: The updated extractor. A config change bumps `version`; a rename does not.
@@ -548,7 +589,11 @@ class AsyncExtractorsResource(AsyncAPIResource):
                 extractor_update_params.ExtractorUpdateParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                max_retries=max_retries,
             ),
             cast_to=Extractor,
         )
@@ -565,6 +610,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
+        max_retries: int | NotGiven = not_given,
     ) -> ExtractorDeleteResponse:
         """
         Archive by default (record and versions kept, new runs refused). `permanent=true` removes the record and every version; runs already made keep their frozen config.
@@ -577,6 +623,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
             extra_query: Send extra query parameters with the request.
             extra_body: Send extra JSON properties with the request.
             timeout: Override the client-level default timeout for this request, in seconds.
+            max_retries: Override the client-level retry count for this request.
 
         Returns:
             ExtractorDeleteResponse: Archived extractor (default), or `{object, id, deleted: true}` when `permanent=true`.
@@ -599,6 +646,7 @@ class AsyncExtractorsResource(AsyncAPIResource):
                 extra_query=extra_query,
                 extra_body=extra_body,
                 timeout=timeout,
+                max_retries=max_retries,
                 query=await async_maybe_transform(
                     {"permanent": permanent}, extractor_delete_params.ExtractorDeleteParams
                 ),

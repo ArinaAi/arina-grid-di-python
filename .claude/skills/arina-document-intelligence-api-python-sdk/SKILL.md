@@ -50,6 +50,20 @@ print(extraction)
 
 Method names, parameter shapes, and response types are generated from the API description — do not guess them. Look up the exact call signature in [api.md](../../../api.md) before writing a call.
 
+## Streaming
+
+Streaming endpoints return an iterator that yields results as the server emits them.
+
+```python
+stream = client.repositories.ask_stream(
+    repository_id="repositoryId",
+    question="What notice period applies to termination?",
+)
+
+for answer_event in stream:
+    print(answer_event)
+```
+
 ## Error handling
 
 Non-success responses throw generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
@@ -73,5 +87,5 @@ except APIStatusError as err:
 
 ## Reference files
 
-- [README.md](../../../README.md) — full feature tour: client options, retries and timeouts, logging.
+- [README.md](../../../README.md) — full feature tour: client options, retries and timeouts, file uploads, raw responses, undocumented requests, logging.
 - [api.md](../../../api.md) — complete catalogue of every operation with request and response types.
