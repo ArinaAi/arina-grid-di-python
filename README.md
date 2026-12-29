@@ -200,23 +200,29 @@ A repository is a named set of PDF documents you keep and ask questions over. Ev
 comes with its sources: the passages it was written from, with their document and pages.
 
 ```python
-import time
-from pathlib import Path
+from arina_grid_di.lib import add_documents, wait_for_documents
 
 repository = client.repositories.create(name="Supplier contracts")
-client.repositories.documents.add(
-    repository.id, files=[Path("master_agreement.pdf"), Path("amendment_2.pdf")]
-)
+add_documents(client, repository.id, "contracts/")  # every PDF in the folder
 
-# Documents are processed in the background; wait until none is PROCESSING.
-while client.repositories.retrieve(repository.id).document_counts.processing:
-    time.sleep(5)
+# Documents are processed in the background.
+for document in wait_for_documents(client, repository.id, timeout=1800):
+    if document.status == "FAILED":
+        print(document.name, document.failure_message)
 
 answer = client.repositories.ask(repository.id, question="What notice period applies to termination?")
 print(answer.answer)
 for source in answer.sources:
     print(source.document_name, source.pages, source.passage)
 ```
+
+`add_documents` takes a folder, a file or a list of files. It checks them before anything is sent
+(PDF only, 15 MB each, one document of each name) and splits them into as many requests as needed.
+Each request is taken or refused whole, so after an error the files of earlier requests are in the
+repository. `wait_for_documents` returns every document once each is `PROCESSED` or `FAILED`, and
+raises `DocumentsTimeoutError` if that takes longer than `timeout`; pass `on_poll` to follow the
+progress. Both have `async` counterparts (`await add_documents_async(...)`). To send one request
+yourself, call `client.repositories.documents.add(repository.id, files=[...])`.
 
 With `agent=True` the repository's agent works the question: it searches as often as it needs,
 opens documents and quotes them, and `answer.output` holds its answer as an object. It also

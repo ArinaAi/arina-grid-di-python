@@ -11,13 +11,15 @@ import json
 import os
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO, TypeVar
 
 from .polling import _poll, _poll_async
 
 if TYPE_CHECKING:
     from .._client import ArinaDocumentIntelligenceAPI, AsyncArinaDocumentIntelligenceAPI
     from ..types.run_batch import RunBatch
+
+ResultT = TypeVar("ResultT")
 
 #: The one status after which a batch no longer changes.
 BATCH_COMPLETED = "COMPLETED"
@@ -171,14 +173,19 @@ def plan_batches(documents: Documents) -> list[list[Path]]:
     else is a file or an iterable of files. Every file is checked before anything is sent, so a
     file the API would refuse costs no upload: :class:`ValueError` names it.
     """
-    paths = _resolve(documents)
+    return _plan(documents, DOCUMENT_TYPES)
+
+
+def _plan(documents: Documents, types: Mapping[str, str]) -> list[list[Path]]:
+    """:func:`plan_batches` for documents of these ``types``. Repositories have the same limits."""
+    paths = _resolve(documents, types)
     if not paths:
         raise ValueError("no documents to submit")
     groups: list[list[Path]] = []
     current: list[Path] = []
     current_bytes = 0
     for path in paths:
-        size = _check(path)
+        size = _check(path, types)
         if current and (len(current) == MAX_BATCH_FILES or current_bytes + size > MAX_BATCH_BYTES):
             groups.append(current)
             current, current_bytes = [], 0
@@ -188,21 +195,19 @@ def plan_batches(documents: Documents) -> list[list[Path]]:
     return groups
 
 
-def _resolve(documents: Documents) -> list[Path]:
+def _resolve(documents: Documents, types: Mapping[str, str]) -> list[Path]:
     if isinstance(documents, (str, os.PathLike)):
         path = Path(documents)
         if path.is_dir():
-            return sorted(p for p in path.iterdir() if p.is_file() and p.suffix.lower() in DOCUMENT_TYPES)
+            return sorted(p for p in path.iterdir() if p.is_file() and p.suffix.lower() in types)
         return [path]
     return [Path(p) for p in documents]
 
 
-def _check(path: Path) -> int:
+def _check(path: Path, types: Mapping[str, str]) -> int:
     """The file's size, once it is known to be a document the API takes."""
-    if path.suffix.lower() not in DOCUMENT_TYPES:
-        raise ValueError(
-            f"{path}: unsupported type {path.suffix or '(no suffix)'!r}; the API takes {', '.join(DOCUMENT_TYPES)}"
-        )
+    if path.suffix.lower() not in types:
+        raise ValueError(f"{path}: unsupported type {path.suffix or '(no suffix)'!r}; the API takes {', '.join(types)}")
     size = path.stat().st_size
     if size > MAX_FILE_BYTES:
         raise ValueError(
@@ -221,19 +226,19 @@ def _parts(group: list[Path], handles: list[BinaryIO]) -> list[tuple[str, Binary
     ]
 
 
-def _submit(create: Callable[..., RunBatch], group: list[Path], config: str) -> RunBatch:
+def _submit(create: Callable[..., ResultT], group: list[Path], **fields: str) -> ResultT:
     handles = [path.open("rb") for path in group]
     try:
-        return create(files=_parts(group, handles), config=config)
+        return create(files=_parts(group, handles), **fields)
     finally:
         for handle in handles:
             handle.close()
 
 
-async def _submit_async(create: Callable[..., Awaitable[RunBatch]], group: list[Path], config: str) -> RunBatch:
+async def _submit_async(create: Callable[..., Awaitable[ResultT]], group: list[Path], **fields: str) -> ResultT:
     handles = [path.open("rb") for path in group]
     try:
-        return await create(files=_parts(group, handles), config=config)
+        return await create(files=_parts(group, handles), **fields)
     finally:
         for handle in handles:
             handle.close()
@@ -247,7 +252,7 @@ def submit_parse_batches(client: ArinaDocumentIntelligenceAPI, documents: Docume
         config: The ``ParseRunRequest`` as a JSON string, or a mapping to encode.
     """
     config = _config_json(config)
-    return [_submit(client.parse.create_batch, group, config) for group in plan_batches(documents)]
+    return [_submit(client.parse.create_batch, group, config=config) for group in plan_batches(documents)]
 
 
 def submit_extract_batches(
@@ -258,7 +263,7 @@ def submit_extract_batches(
     Same arguments as :func:`submit_parse_batches`; ``config`` is the ``ExtractRunRequest``.
     """
     config = _config_json(config)
-    return [_submit(client.extraction.create_extract_batch, group, config) for group in plan_batches(documents)]
+    return [_submit(client.extraction.create_extract_batch, group, config=config) for group in plan_batches(documents)]
 
 
 async def submit_parse_batches_async(
@@ -266,7 +271,7 @@ async def submit_parse_batches_async(
 ) -> list[RunBatch]:
     """Async :func:`submit_parse_batches`."""
     config = _config_json(config)
-    return [await _submit_async(client.parse.create_batch, group, config) for group in plan_batches(documents)]
+    return [await _submit_async(client.parse.create_batch, group, config=config) for group in plan_batches(documents)]
 
 
 async def submit_extract_batches_async(
@@ -275,5 +280,6 @@ async def submit_extract_batches_async(
     """Async :func:`submit_extract_batches`."""
     config = _config_json(config)
     return [
-        await _submit_async(client.extraction.create_extract_batch, group, config) for group in plan_batches(documents)
+        await _submit_async(client.extraction.create_extract_batch, group, config=config)
+        for group in plan_batches(documents)
     ]

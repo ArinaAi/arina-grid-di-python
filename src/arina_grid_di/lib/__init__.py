@@ -26,6 +26,13 @@ from .polling import (
     wait_for_parse_run,
     wait_for_parse_run_async,
 )
+from .repositories import (
+    DocumentsTimeoutError,
+    add_documents,
+    add_documents_async,
+    wait_for_documents,
+    wait_for_documents_async,
+)
 
 __all__ = [
     "BATCH_COMPLETED",
@@ -35,13 +42,18 @@ __all__ = [
     "MAX_FILE_BYTES",
     "TERMINAL_STATUSES",
     "BatchTimeoutError",
+    "DocumentsTimeoutError",
     "RunFailedError",
     "RunTimeoutError",
+    "add_documents",
+    "add_documents_async",
     "plan_batches",
     "submit_extract_batches",
     "submit_extract_batches_async",
     "submit_parse_batches",
     "submit_parse_batches_async",
+    "wait_for_documents",
+    "wait_for_documents_async",
     "wait_for_extract_batch",
     "wait_for_extract_batch_async",
     "wait_for_extract_run",
